@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>E04: Kalman Filter — SE Zoo</title>
+    <meta name="description" content="Interactive Kalman filter with covariance visualization. Adjust Q and R to see optimal gain adaptation.">
+    <style>
+        :root{--bg-primary:#0d1117;--bg-secondary:#161b22;--bg-card:#1c2128;--bg-card-hover:#272d36;--bg-input:#21262d;--text-primary:#e6edf3;--text-secondary:#8b949e;--text-muted:#6e7681;--text-link:#58a6ff;--border-default:#30363d;--border-muted:#21262d;--radius-sm:6px;--radius-md:10px;--transition:.2s ease;--accent:#f0883e}
+        :root[data-theme="light"]{--bg-primary:#ffffff;--bg-secondary:#f6f8fa;--bg-card:#ffffff;--bg-card-hover:#f3f4f6;--bg-input:#f6f8fa;--text-primary:#1f2328;--text-secondary:#656d76;--text-muted:#8b949e;--text-link:#0969da;--border-default:#d0d7de;--border-muted:#d8dee4}
+        *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+        body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;color:var(--text-primary);background:var(--bg-primary);-webkit-font-smoothing:antialiased;line-height:1.6}
+    </style>
+    <link rel="stylesheet" href="../../css/item.css">
+    <link rel="stylesheet" href="../../css/animation.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+</head>
+<body>
+    <div class="item-page">
+        <nav class="item-nav">
+            <a href="https://malphons.github.io/app_se_zoo/" class="item-nav__back">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+                Back to SE Zoo
+            </a>
+            <button class="item-nav__theme-toggle" aria-label="Toggle theme">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+            </button>
+        </nav>
+
+        <section class="item-hero">
+            <h1 class="item-hero__title">Kalman Filter</h1>
+            <div class="item-hero__meta">
+                <span class="item-hero__module-id">E04</span>
+                <span class="item-hero__badge" style="background:#f0883e;color:#fff">Optimal Filtering</span>
+                <span class="item-hero__badge" style="background:rgba(240,136,62,.15);color:#f0883e">Linear Kalman</span>
+                <span class="item-hero__badge" style="background:var(--bg-card);color:var(--text-secondary);border:1px solid var(--border-default)">Compound Pendulum</span>
+                <span class="item-hero__year">Est. 1960</span>
+            </div>
+            <p class="item-hero__desc">
+                The statistically optimal blend of model prediction and measurement. The gold
+                standard for linear Gaussian state estimation, with automatic gain computation.
+            </p>
+        </section>
+
+        <div class="item-prereqs">
+            <span class="item-prereqs__label">Prerequisite:</span>
+            <a href="https://malphons.github.io/se-zoo-fnd-model-observer/items/luenberger/" class="item-related__link" style="padding:3px 10px;font-size:.75rem">E03: Luenberger Observer</a>
+        </div>
+
+        <div class="item-viz">
+            <div class="item-viz__split">
+                <div class="item-robot" id="robot-container">
+                    <span class="item-robot__label">Robot View</span>
+                </div>
+                <div class="item-diagram">
+                    <div class="item-diagram__controls">
+                        <button class="item-diagram__btn item-diagram__btn--active" id="btn-states">States</button>
+                        <button class="item-diagram__btn" id="btn-gain">Gain K</button>
+                        <button class="item-diagram__btn" id="btn-cov">Covariance</button>
+                        <button class="item-diagram__btn" id="btn-regenerate">Regenerate</button>
+                    </div>
+                    <div id="diagram-container"></div>
+                </div>
+            </div>
+            <div class="item-transport">
+                <button class="item-transport__btn" id="btn-step-back" aria-label="Step back">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="3" height="16"/><polygon points="20,4 8,12 20,20"/></svg>
+                </button>
+                <button class="item-transport__btn item-transport__btn--play" id="btn-play" aria-label="Play">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="6,3 20,12 6,21"/></svg>
+                </button>
+                <button class="item-transport__btn" id="btn-step-fwd" aria-label="Step forward">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="4,4 16,12 4,20"/><rect x="17" y="4" width="3" height="16"/></svg>
+                </button>
+                <input type="range" class="item-transport__scrubber" id="scrubber" min="0" max="300" value="0">
+                <span class="item-transport__frame" id="frame-display">0 / 300</span>
+                <select class="item-transport__speed" id="speed-select">
+                    <option value="0.5">0.5x</option>
+                    <option value="1" selected>1x</option>
+                    <option value="2">2x</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="item-sliders">
+            <div class="item-slider" id="slider-Q">
+                <span class="item-slider__label">Process Q:</span>
+                <input type="range" class="item-slider__input" min="0.001" max="0.5" step="0.001" value="0.01">
+                <span class="item-slider__value">0.010</span>
+            </div>
+            <div class="item-slider" id="slider-R">
+                <span class="item-slider__label">Meas. R:</span>
+                <input type="range" class="item-slider__input" min="0.01" max="1.0" step="0.01" value="0.1">
+                <span class="item-slider__value">0.10</span>
+            </div>
+        </div>
+
+        <div class="item-stats" id="diagram-stats"></div>
+
+        <div class="item-tabs">
+            <button class="item-tab-btn item-tab-btn--active" data-tab="overview">Overview</button>
+            <button class="item-tab-btn" data-tab="howto">How It Works</button>
+            <button class="item-tab-btn" data-tab="math">Math</button>
+            <button class="item-tab-btn" data-tab="code">Code</button>
+            <button class="item-tab-btn" data-tab="references">References</button>
+        </div>
+
+        <div class="item-tab-content item-tab-content--active" id="tab-overview">
+            <div class="item-section">
+                <h2>Overview</h2>
+                <p>
+                    The Kalman filter is a Luenberger observer whose gain $\mathbf{K}_k$ is computed
+                    <em>optimally</em> at each time step by minimizing the mean-squared estimation error.
+                    It automatically balances trust between the model (governed by $\mathbf{Q}$) and
+                    measurements (governed by $R$), and it tracks the estimation uncertainty via the
+                    covariance matrix $\mathbf{P}$.
+                </p>
+                <div class="item-insight">
+                    <div class="item-insight__label">Key Insight</div>
+                    <p style="color:var(--text-secondary);margin:0">
+                        The ratio $\mathbf{Q}/R$ controls everything. Large $\mathbf{Q}/R$ means "trust
+                        measurements more" (high gain), small $\mathbf{Q}/R$ means "trust the model more"
+                        (low gain, smooth estimates). The Kalman filter finds the optimal balance automatically.
+                    </p>
+                </div>
+                <h3>Key Properties</h3>
+                <ul>
+                    <li><strong>MMSE optimal</strong> &mdash; Minimizes $\mathbb{E}[\|\mathbf{x}-\hat{\mathbf{x}}\|^2]$ for linear Gaussian systems</li>
+                    <li><strong>Recursive</strong> &mdash; O(n) per step, no need to store history</li>
+                    <li><strong>Self-tuning</strong> &mdash; Gain adapts as covariance converges to steady state</li>
+                    <li><strong>Uncertainty tracking</strong> &mdash; Covariance $\mathbf{P}$ provides confidence bounds</li>
+                </ul>
+            </div>
+        </div>
+
+        <div class="item-tab-content" id="tab-howto">
+            <div class="item-section">
+                <h2>How It Works</h2>
+                <ol style="color:var(--text-secondary);padding-left:20px;margin-bottom:16px">
+                    <li style="margin-bottom:8px"><strong>Predict state:</strong> $\hat{\mathbf{x}}^{-} = \mathbf{A}\hat{\mathbf{x}}^{+}$</li>
+                    <li style="margin-bottom:8px"><strong>Predict covariance:</strong> $\mathbf{P}^{-} = \mathbf{A}\mathbf{P}^{+}\mathbf{A}^T + \mathbf{Q}$</li>
+                    <li style="margin-bottom:8px"><strong>Kalman gain:</strong> $\mathbf{K} = \mathbf{P}^{-}\mathbf{C}^T(\mathbf{C}\mathbf{P}^{-}\mathbf{C}^T + R)^{-1}$</li>
+                    <li style="margin-bottom:8px"><strong>Update state:</strong> $\hat{\mathbf{x}}^{+} = \hat{\mathbf{x}}^{-} + \mathbf{K}(y - \mathbf{C}\hat{\mathbf{x}}^{-})$</li>
+                    <li style="margin-bottom:8px"><strong>Update covariance:</strong> $\mathbf{P}^{+} = (\mathbf{I} - \mathbf{K}\mathbf{C})\mathbf{P}^{-}$</li>
+                </ol>
+                <p>Increase Q (process noise) to make the filter trust measurements more. Increase R to make it trust the model more. Watch the Kalman gain K adapt in the "Gain K" view.</p>
+            </div>
+        </div>
+
+        <div class="item-tab-content" id="tab-math">
+            <div class="item-section">
+                <h2>Key Equations</h2>
+                <div class="item-math">
+                    <div class="item-math__label">Kalman Gain</div>
+                    <p>$$\mathbf{K}_k = \mathbf{P}_k^{-}\mathbf{C}^T\left(\mathbf{C}\mathbf{P}_k^{-}\mathbf{C}^T + R\right)^{-1}$$</p>
+                </div>
+                <div class="item-math">
+                    <div class="item-math__label">Covariance Propagation (Riccati)</div>
+                    <p>$$\mathbf{P}_{k+1}^{-} = \mathbf{A}\left(\mathbf{I} - \mathbf{K}_k\mathbf{C}\right)\mathbf{P}_k^{-}\mathbf{A}^T + \mathbf{Q}$$</p>
+                </div>
+                <div class="item-math">
+                    <div class="item-math__label">Optimality (MMSE)</div>
+                    <p>$$\hat{\mathbf{x}}_k = \arg\min_{\hat{\mathbf{x}}} \; \mathbb{E}\!\left[\|\mathbf{x}_k - \hat{\mathbf{x}}\|^2 \;\middle|\; y_1, \ldots, y_k\right]$$</p>
+                </div>
+                <div class="item-math">
+                    <div class="item-math__label">Steady-State (DARE)</div>
+                    <p>$$\mathbf{P}_\infty = \mathbf{A}\mathbf{P}_\infty\mathbf{A}^T - \mathbf{A}\mathbf{P}_\infty\mathbf{C}^T\left(\mathbf{C}\mathbf{P}_\infty\mathbf{C}^T + R\right)^{-1}\mathbf{C}\mathbf{P}_\infty\mathbf{A}^T + \mathbf{Q}$$</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="item-tab-content" id="tab-code">
+            <div class="item-section">
+                <h2>MATLAB Implementation</h2>
+                <div class="item-code">
+                    <div class="item-code__label">MATLAB</div>
+                    <pre><code>%% E04: Kalman Filter
+dt = 0.02; T = 6; wn = pi; zeta = 0.05;
+A = [1 dt; -wn^2*dt 1-2*zeta*wn*dt];
+C = [1 0]; Q = 0.01*eye(2); R = 0.1;
+
+x = [1;0]; xhat = [0;0]; P = eye(2);
+N = T/dt;
+for k = 1:N
+    y = C*x + sqrt(R)*randn;
+    % Predict
+    xhat_m = A*xhat;
+    P_m = A*P*A' + Q;
+    % Gain
+    S = C*P_m*C' + R;
+    K = P_m*C'/S;
+    % Update
+    xhat = xhat_m + K*(y - C*xhat_m);
+    P = (eye(2) - K*C)*P_m;
+    x = A*x + chol(Q)'*randn(2,1);
+end
+fprintf('Steady-state K = [%.3f; %.3f]\n', K);</code></pre>
+                </div>
+            </div>
+        </div>
+
+        <div class="item-tab-content" id="tab-references">
+            <div class="item-section">
+                <h2>Key References</h2>
+                <ul>
+                    <li>Kalman, R.E. (1960). A New Approach to Linear Filtering and Prediction Problems. <em>ASME J. Basic Engineering</em>, 82(1).</li>
+                    <li>Simon, D. (2006). <em>Optimal State Estimation</em>. Wiley.</li>
+                </ul>
+                <h3>Related Modules</h3>
+                <div class="item-related">
+                    <a href="https://malphons.github.io/se-zoo-fnd-model-observer/items/luenberger/" class="item-related__link">&larr; E03: Luenberger Observer</a>
+                    <a href="https://malphons.github.io/se-zoo-opt-nonlinear-filter/items/ekf/" class="item-related__link">E05: Extended Kalman Filter &rarr;</a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/data.js"></script>
+    <script src="../../js/shared-diagram.js"></script>
+    <script src="../../js/shared-animation.js"></script>
+    <script src="../../js/shared-tabs.js"></script>
+
+    <script>
+    (function () {
+        'use strict';
+        var data = SEZoo.itemData;
+        var viewMode = 'states';
+        var sim, anim;
+
+        SEZoo.tabs.init({ themeKey: 'sezoo_theme' });
+
+        var robot = SEZoo.anim.createRobotSvg('#robot-container', {
+            viewBox: '-150 -30 300 280'
+        });
+
+        function initDiag(yDom, yLab) {
+            SEZoo.diagram.destroy();
+            SEZoo.diagram.init('#diagram-container', {
+                width: 800, height: 380,
+                xDomain: [0, data.params.duration], yDomain: yDom,
+                xLabel: 'Time (s)', yLabel: yLab
+            });
+        }
+
+        function renderChart() {
+            if (viewMode === 'states') {
+                initDiag([-1.8, 1.8], 'State');
+                SEZoo.diagram.drawTimeSeries(sim.truePos, { color: '#3fb950', width: 2.5, className: 'se-true' });
+                SEZoo.diagram.drawTimeSeries(sim.estPos, { color: '#58a6ff', width: 2, className: 'se-est' });
+                SEZoo.diagram.drawScatterPoints(sim.measurements, { color: '#f0c808', radius: 2, opacity: 0.25, className: 'se-meas', delayPerPoint: 1 });
+            } else if (viewMode === 'gain') {
+                initDiag([0, 1.0], 'Kalman Gain');
+                SEZoo.diagram.drawTimeSeries(sim.gains.map(function(g){return{t:g.t,v:g.v};}), { color: '#f0883e', width: 2, className: 'se-K1' });
+                SEZoo.diagram.drawTimeSeries(sim.gains.map(function(g){return{t:g.t,v:Math.abs(g.v2)*0.1};}), { color: '#d29922', width: 2, className: 'se-K2', animate:false });
+            } else {
+                initDiag([0, 2.5], 'Covariance Trace');
+                SEZoo.diagram.drawTimeSeries(sim.covTraces, { color: '#bc8cff', width: 2, className: 'se-cov' });
+            }
+            document.getElementById('diagram-stats').textContent =
+                'K_ss = [' + sim.stats.ssK[0] + ', ' + sim.stats.ssK[1] + ']' +
+                '  |  tr(P_ss) = ' + sim.stats.ssCov +
+                '  |  Q = ' + sim.stats.Q.toFixed(3) + '  R = ' + sim.stats.R.toFixed(2);
+        }
+
+        function renderRobotFrame(frame) {
+            if (!sim || !robot) return;
+            var trueAngle = sim.truePos[frame].v;
+            var estAngle = sim.estPos[frame].v;
+            var t = sim.truePos[frame].t;
+            var posCov = sim.covTraces[frame].p11;
+
+            /* True pendulum (green) */
+            SEZoo.anim.drawPendulum(robot.g, trueAngle, 140, {
+                color: SEZoo.anim.SE_COLORS.true_state,
+                className: 'robot-pendulum-true'
+            });
+
+            /* Estimated pendulum (blue ghost) */
+            SEZoo.anim.drawPendulum(robot.g, estAngle, 140, {
+                color: SEZoo.anim.SE_COLORS.estimate,
+                className: 'robot-pendulum-est',
+                opacity: 0.5, rodWidth: 3, bobRadius: 10
+            });
+
+            /* Covariance arc band around estimated bob */
+            var sigma = Math.sqrt(posCov);
+            SEZoo.anim.drawCovArc(robot.g, 0, 0, estAngle, sigma, 140, {
+                color: SEZoo.anim.SE_COLORS.estimate,
+                opacity: 0.2, nSigma: 2, bandWidth: 10
+            });
+
+            /* Time cursor */
+            var scales = SEZoo.diagram.getScales();
+            var dims = SEZoo.diagram.getDims();
+            var margin = SEZoo.diagram.getMargin();
+            SEZoo.anim.drawTimeCursor(SEZoo.diagram.getSvg(), scales.x, t, dims.height, margin);
+        }
+
+        function regenerate() {
+            sim = data.generate();
+            renderChart();
+            if (anim) anim.reset(sim.truePos.length);
+        }
+
+        sim = data.generate();
+        renderChart();
+
+        anim = new SEZoo.anim.AnimController({
+            totalFrames: sim.truePos.length,
+            fps: 30,
+            playBtn: document.getElementById('btn-play'),
+            scrubber: document.getElementById('scrubber'),
+            frameDisplay: document.getElementById('frame-display'),
+            speedSelect: document.getElementById('speed-select'),
+            stepBackBtn: document.getElementById('btn-step-back'),
+            stepFwdBtn: document.getElementById('btn-step-fwd'),
+            onFrame: renderRobotFrame
+        });
+
+        ['states','gain','cov'].forEach(function (m) {
+            var btnId = m === 'states' ? 'btn-states' : (m === 'gain' ? 'btn-gain' : 'btn-cov');
+            document.getElementById(btnId).addEventListener('click', function () {
+                viewMode = m;
+                document.querySelectorAll('.item-diagram__controls .item-diagram__btn').forEach(function (b) {
+                    if (b.id !== 'btn-regenerate') b.classList.remove('item-diagram__btn--active');
+                });
+                this.classList.add('item-diagram__btn--active');
+                renderChart();
+            });
+        });
+        document.getElementById('btn-regenerate').addEventListener('click', regenerate);
+
+        document.querySelector('#slider-Q .item-slider__input').addEventListener('input', function () {
+            data.params.Q_scale = parseFloat(this.value);
+            document.querySelector('#slider-Q .item-slider__value').textContent = data.params.Q_scale.toFixed(3);
+            regenerate();
+        });
+        document.querySelector('#slider-R .item-slider__input').addEventListener('input', function () {
+            data.params.R_scale = parseFloat(this.value);
+            document.querySelector('#slider-R .item-slider__value').textContent = data.params.R_scale.toFixed(2);
+            regenerate();
+        });
+    })();
+    </script>
+</body>
+</html>

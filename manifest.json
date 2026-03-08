@@ -1,0 +1,27 @@
+{
+    "schema_version": "1.0",
+    "repo_id": "se-zoo-opt-linear-filter",
+    "group": "optimal-filtering",
+    "category": "linear-filter",
+    "label": "Linear Kalman",
+    "color_accent": "#f0883e",
+    "items": [
+        {
+            "id": "kalman-filter",
+            "module_id": "E04",
+            "name": "Kalman Filter",
+            "short_description": "The statistically optimal blend of model prediction and measurement. The gold standard for linear Gaussian state estimation.",
+            "group": "optimal-filtering",
+            "category": "linear-filter",
+            "tags": ["kalman", "optimal", "covariance", "DARE", "precision-weighted", "MMSE"],
+            "year_introduced": 1960,
+            "key_paper": "Kalman (1960)",
+            "complexity": "intermediate",
+            "color_accent": "#f0883e",
+            "robot": "Compound Pendulum",
+            "core_concept": "Optimal linear filtering",
+            "use_cases": ["Optimal state estimation", "Covariance tracking", "Sensor fusion baseline"],
+            "related_items": ["luenberger", "ekf"]
+        }
+    ]
+}
